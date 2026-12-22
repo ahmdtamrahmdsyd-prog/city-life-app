@@ -34,7 +34,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1280x720
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1280x720 -netspeed hsdpa
           script: |
             adb shell dumpsys webviewupdate | grep -E "Current WebView package" > webview-version.txt || true
             adb shell df /data > storage.txt || true
@@ -42,6 +42,14 @@ jobs:
             adb logcat -c
             adb shell wm density 320 || true
             adb shell am start -n com.mohmed.citylife/.MainActivity --ez autoplay true
+            sleep 20
+            adb shell cmd connectivity airplane-mode enable || true
+            sleep 15
+            adb shell cmd connectivity airplane-mode disable || true
+            sleep 20
+            adb shell cmd connectivity airplane-mode enable || true
+            sleep 10
+            adb shell cmd connectivity airplane-mode disable || true
             sleep 45
             adb shell input tap 320 380
             sleep 20

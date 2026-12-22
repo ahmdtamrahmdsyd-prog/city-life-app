@@ -55,6 +55,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         POLYFILL_JS = polyfillSource()
         Log.i("KORNISH", "polyfill bytes=" + POLYFILL_JS.length)
+        Log.i("KORNISH", "CITY LIFE build " + packageManager.getPackageInfo(packageName, 0).versionName + " (" + packageManager.getPackageInfo(packageName, 0).versionCode + ")")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
         www = File(filesDir, "www")

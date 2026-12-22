@@ -87,19 +87,9 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
                 return
             }
             if (!file.isFile && remoteBase.isNotEmpty()) {
-                // Safety net: a file missing from the local copy is pulled from
-                // the site once and cached, so the game never stalls on it.
                 val rel = path.trimStart('/')
-                val bytes = httpGet(remoteBase + remotePathOf(rel))
-                if (bytes != null && bytes.isNotEmpty()) {
-                    try {
-                        file.parentFile?.mkdirs()
-                        file.writeBytes(bytes)
-                        Log.i("KORNISH", "fetched missing $rel from server (" + bytes.size + " bytes)")
-                    } catch (t: Throwable) {
-                        Log.w("KORNISH", "cache write failed for $rel: " + t.message)
-                    }
-                }
+                file.parentFile?.mkdirs()
+                fetchChunked(remoteBase + remotePathOf(rel), file)
             }
             if (!file.isFile) {
                 Log.w("KORNISH", "404 $path")
@@ -250,6 +240,75 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
         } finally {
             try { conn?.disconnect() } catch (t: Throwable) { }
         }
+    }
+
+    /**
+     * Pull a file from the site in small ranged chunks, keeping whatever arrived
+     * on disk. A dropped connection only costs the chunk that was in flight, so a
+     * weak link finishes the file instead of starting over.
+     */
+    private fun fetchChunked(url: String, dest: File): Boolean {
+        val part = File(dest.path + ".part")
+        if (dest.isFile && dest.length() > 0) return true
+        var attempt = 0
+        while (attempt < 12) {
+            var have = if (part.isFile) part.length() else 0L
+            var conn: HttpURLConnection? = null
+            try {
+                conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 45000
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty("User-Agent", UA)
+                conn.setRequestProperty("Accept", "*/*")
+                if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-")
+                val code = conn.responseCode
+                if (code == 200 && have > 0) {
+                    Log.i("KORNISH", "pack " + dest.name + ": server ignores Range, restarting")
+                    part.delete()
+                    have = 0
+                } else if (code != 200 && code != 206) {
+                    throw java.io.IOException("HTTP " + code)
+                }
+                val total = if (code == 206) {
+                    val cr = conn.getHeaderField("Content-Range") ?: ""
+                    val slash = cr.lastIndexOf('/')
+                    if (slash > 0) cr.substring(slash + 1).trim().toLongOrNull() ?: -1L else -1L
+                } else conn.contentLengthLong
+                java.io.FileOutputStream(part, true).use { out ->
+                    conn.inputStream.use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        var lastLog = System.currentTimeMillis()
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            have += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastLog > 2000) {
+                                lastLog = now
+                                Log.i("KORNISH", "pack " + dest.name + ": " + have + "/" + total + " bytes")
+                            }
+                        }
+                    }
+                }
+                if (total <= 0 || have >= total) {
+                    if (dest.exists()) dest.delete()
+                    if (part.renameTo(dest)) {
+                        Log.i("KORNISH", "pack " + dest.name + " ready (" + dest.length() + " bytes)")
+                        return true
+                    }
+                    throw java.io.IOException("rename failed")
+                }
+                throw java.io.IOException("short read " + have + "/" + total)
+            } catch (t: Throwable) {
+                attempt++
+                Log.w("KORNISH", "pack " + dest.name + " attempt " + attempt + " failed at " + (if (part.isFile) part.length() else 0) + ": " + t.message)
+                try { conn?.disconnect() } catch (e: Throwable) { }
+                try { Thread.sleep(minOf(6000L, 400L * attempt)) } catch (e: InterruptedException) { return false }
+            }
+        }
+        return false
     }
 
     companion object {
