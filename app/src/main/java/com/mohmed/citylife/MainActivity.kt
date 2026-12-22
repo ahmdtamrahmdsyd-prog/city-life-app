@@ -643,20 +643,21 @@ class MainActivity : Activity() {
             "window.addEventListener('error',function(e){console.log('KORNISH-ERR:'+e.message+' @'+(e.filename||'')+':'+e.lineno+':'+e.colno+' STACK:'+((e.error&&e.error.stack)||'').slice(0,700))});" +
             "window.addEventListener('unhandledrejection',function(e){var r=e.reason;console.log('KORNISH-REJ:'+(r&&(r.stack||r.message||r)))});" +
             "}catch(err){console.log('KORNISH-DIAGFAIL:'+err)}})();"
-        const val AUTOPLAY_JS = "(function(){var step=0;" +
+        const val AUTOPLAY_JS = "(function(){var step=0,clicked=0;" +
             "function frame(){try{var f=document.getElementById('g');return f&&f.contentDocument?f.contentDocument:null}catch(e){return null}}" +
+            "function findPlay(d){var all=d.querySelectorAll('button,[role=button],a,div,span');for(var i=0;i<all.length;i++){var el=all[i];" +
+            "var tx=(el.innerText||el.textContent||'').replace(/\\s+/g,' ').trim();if(!/^PLAY/i.test(tx))continue;" +
+            "var r=el.getBoundingClientRect();if(r.width>20&&r.height>12)return el}return null}" +
             "var t=setInterval(function(){step++;var d=frame()||document;" +
-            "if(step===3){var bs=d.querySelectorAll('button,[role=button],div');var hit=null;" +
-            "for(var i=0;i<bs.length;i++){var tx=(bs[i].innerText||'').trim();var rc=bs[i].getBoundingClientRect();if(rc.width>10&&rc.height>10&&(/^PLAY/i.test(tx)||/^العب/.test(tx)||/PLAY/i.test(tx.slice(0,8)))){hit=bs[i];break}}" +
-            "if(hit){try{var r=hit.getBoundingClientRect();var px=r.left+r.width/2,py=r.top+r.height/2;" +
+            "if(step===1){console.log('CITY-VIEW:w='+window.innerWidth+' h='+window.innerHeight+' dpr='+window.devicePixelRatio)}" +
+            "if(step>2&&!clicked){var hit=findPlay(d);if(hit){var r=hit.getBoundingClientRect();var px=r.left+r.width/2,py=r.top+r.height/2;" +
             "['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(tp){var ev;" +
             "if(tp.indexOf('pointer')===0){ev=new PointerEvent(tp,{bubbles:true,cancelable:true,clientX:px,clientY:py,pointerId:9,isPrimary:true,pointerType:'touch'})}" +
             "else{ev=new MouseEvent(tp,{bubbles:true,cancelable:true,clientX:px,clientY:py})}hit.dispatchEvent(ev)});" +
-            "console.log('CITY-STEP:play rect='+Math.round(r.left)+','+Math.round(r.top)+' '+Math.round(r.width)+'x'+Math.round(r.height))}catch(e){hit.click();console.log('CITY-STEP:play-clickonly')}}" +
-            "else{console.log('CITY-STEP:noplay')}}" +
-            "if(step===1){console.log('CITY-VIEW:w='+window.innerWidth+' h='+window.innerHeight+' dpr='+window.devicePixelRatio+' sw='+document.documentElement.scrollWidth+' cw='+document.documentElement.clientWidth)}" +
-            "if(step>3){var c=d.querySelector('canvas');console.log('CITY-CANVAS:'+(c?c.width+'x'+c.height:'none')+' TITLE:'+document.title+' ERR:'+(window.__errs?window.__errs.length:0))}" +
-            "if(step>=25){clearInterval(t);console.log('CITY-STEP:done')}},1000)})();"
+            "clicked=1;console.log('CITY-STEP:play step='+step+' rect='+Math.round(r.left)+','+Math.round(r.top)+' '+Math.round(r.width)+'x'+Math.round(r.height))}" +
+            "else if(step%5===0){console.log('CITY-STEP:waiting step='+step+' els='+d.querySelectorAll('*').length)}}" +
+            "if(step>2){var c=d.querySelector('canvas');console.log('CITY-CANVAS:'+(c?c.width+'x'+c.height:'none')+' TITLE:'+document.title+' CLICKED:'+clicked)}" +
+            "if(step>=30){clearInterval(t);console.log('CITY-STEP:done clicked='+clicked)}},1000)})();"
         const val MIN_MODERN_WEBVIEW = 85
         const val POLYFILL_MARK = "__KORNISH_POLYFILL__"
         var POLYFILL_JS: String = ""

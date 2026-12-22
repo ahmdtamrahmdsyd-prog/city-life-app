@@ -48,6 +48,9 @@ jobs:
             adb shell am start -n com.mohmed.citylife/.MainActivity --ez autoplay true
             sleep 90
             adb exec-out screencap -p > shot-3-reopen.png
+            adb shell input keyevent KEYCODE_HOME
+            sleep 4
+            adb exec-out screencap -p > shot-4-home.png
             adb logcat -d > full-logcat.txt
             grep -E "KORNISH|chromium|WebView|citylife" full-logcat.txt | tail -600 > logcat.txt || true
       - uses: actions/upload-artifact@v4
@@ -58,6 +61,7 @@ jobs:
             shot-1-first.png
             shot-2-play.png
             shot-3-reopen.png
+            shot-4-home.png
             webview-version.txt
             storage.txt
             logcat.txt
