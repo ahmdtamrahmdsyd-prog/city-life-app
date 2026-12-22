@@ -385,6 +385,16 @@ class MainActivity : Activity() {
             return
         }
         Log.i("KORNISH", "update: applying the downloaded copy")
+        // Keep anything the old copy has that the update does not carry - above
+        // all the downloaded pack cache, which must survive an update.
+        try {
+            www.listFiles()?.forEach { f ->
+                val target = File(fresh, f.name)
+                if (f.isFile && !target.exists()) f.copyTo(target, overwrite = false)
+            }
+        } catch (t: Throwable) {
+            Log.w("KORNISH", "update: could not carry over cached files: " + t.message)
+        }
         val old = File(filesDir, "www.old")
         old.deleteRecursively()
         if (www.isDirectory && !www.renameTo(old)) {
