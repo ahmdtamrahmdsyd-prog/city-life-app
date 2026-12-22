@@ -251,7 +251,7 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
         val part = File(dest.path + ".part")
         if (dest.isFile && dest.length() > 0) return true
         var attempt = 0
-        while (attempt < 12) {
+        while (attempt < 40) {
             var have = if (part.isFile) part.length() else 0L
             var conn: HttpURLConnection? = null
             try {
@@ -305,7 +305,7 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
                 attempt++
                 Log.w("KORNISH", "pack " + dest.name + " attempt " + attempt + " failed at " + (if (part.isFile) part.length() else 0) + ": " + t.message)
                 try { conn?.disconnect() } catch (e: Throwable) { }
-                try { Thread.sleep(minOf(6000L, 400L * attempt)) } catch (e: InterruptedException) { return false }
+                try { Thread.sleep(minOf(8000L, 300L * attempt)) } catch (e: InterruptedException) { return false }
             }
         }
         return false
