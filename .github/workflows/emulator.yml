@@ -38,10 +38,15 @@ jobs:
             adb logcat -c
             adb shell wm density 320 || true
             adb shell am start -n com.mohmed.citylife/.MainActivity --ez autoplay true
-            sleep 120
+            sleep 45
+            adb shell input tap 320 380
+            sleep 20
             adb exec-out screencap -p > shot-1-first.png
-            sleep 60
+            sleep 40
+            adb shell input tap 320 380
             adb exec-out screencap -p > shot-2-play.png
+            sleep 25
+            adb exec-out screencap -p > shot-2b-play.png
             adb shell am force-stop com.mohmed.citylife
             sleep 3
             adb shell wm density 320 || true
@@ -60,6 +65,7 @@ jobs:
           path: |
             shot-1-first.png
             shot-2-play.png
+            shot-2b-play.png
             shot-3-reopen.png
             shot-4-home.png
             webview-version.txt
