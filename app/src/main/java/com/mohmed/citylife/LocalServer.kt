@@ -254,5 +254,6 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
 
     companion object {
         const val FIRST_PORT = 8731
+        private const val UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     }
 }
