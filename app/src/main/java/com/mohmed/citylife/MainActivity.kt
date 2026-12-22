@@ -339,6 +339,8 @@ class MainActivity : Activity() {
         // otherwise the very first launch looks like a server update.
         val serverHash = sha256(index.readBytes())
         patchIndex(index)
+        // The game runs inside an iframe, so it needs the polyfills in its own page.
+        patchIndex(File(www, "play.html"))
         prefs.edit()
             .putInt("assets", ASSET_VERSION)
             .putString("indexHash", serverHash)
@@ -420,7 +422,7 @@ class MainActivity : Activity() {
                     return
                 }
                 dest.writeBytes(bytes)
-                if (path == "index.html") patchIndex(dest)
+                if (path == "index.html" || path == "play.html") patchIndex(dest)
             }
             if (tag != null) fresh.append(path).append('|').append(tag).append('\n')
         }
