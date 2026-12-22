@@ -161,6 +161,7 @@ class MainActivity : Activity() {
                 if (prefs.getInt("assets", 0) != ASSET_VERSION || !File(www, "index.html").isFile) {
                     extractBundled()
                 }
+                dropStalePacks()
                 true
             } catch (t: Throwable) {
                 Log.w("KORNISH", "bundled copy failed: " + t.message)
@@ -322,6 +323,7 @@ class MainActivity : Activity() {
     private fun extractBundled() {
         if (www.exists()) www.deleteRecursively()
         www.mkdirs()
+        var failed = 0
         assets.open("manifest.txt").bufferedReader().useLines { lines ->
             for (line in lines) {
                 if (line.isBlank()) continue
@@ -329,12 +331,18 @@ class MainActivity : Activity() {
                 if (parts.size < 4) continue
                 val name = parts[0]
                 if (name.contains("..") || name.startsWith("/")) continue
-                val bytes = Vault.decrypt(assets, parts[3] + ".bin")
-                val out = File(www, name)
-                out.parentFile?.mkdirs()
-                out.writeBytes(bytes)
+                try {
+                    val bytes = Vault.decrypt(assets, parts[3] + ".bin")
+                    val out = File(www, name)
+                    out.parentFile?.mkdirs()
+                    out.writeBytes(bytes)
+                } catch (t: Throwable) {
+                    failed++
+                    Log.e("KORNISH", "extract failed for $name: " + t.message)
+                }
             }
         }
+        Log.i("KORNISH", "extracted, failures=$failed")
         val index = File(www, "index.html")
         if (!index.isFile) throw IOException("no index")
         // Hash the file as it came from the server, before the polyfill is added,
@@ -348,6 +356,22 @@ class MainActivity : Activity() {
             .putString("indexHash", serverHash)
             .remove("etags")
             .apply()
+    }
+
+    /** Packs are cached on disk; a new game build invalidates them. */
+    private fun dropStalePacks() {
+        val code = File(www, "game.js")
+        if (!code.isFile) return
+        val hash = sha256(code.readBytes())
+        if (hash == prefs.getString("gameHash", "")) return
+        var removed = 0
+        www.listFiles()?.forEach { f ->
+            if (f.isFile && f.name.startsWith("pack-")) {
+                if (f.delete()) removed++
+            }
+        }
+        prefs.edit().putString("gameHash", hash).apply()
+        Log.i("KORNISH", "packs cache reset, removed $removed")
     }
 
     /** Swap in a copy downloaded during an earlier session. */
