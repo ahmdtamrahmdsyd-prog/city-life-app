@@ -17,6 +17,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.app.Activity
+import java.net.URL
 
 class MainActivity : Activity() {
 
