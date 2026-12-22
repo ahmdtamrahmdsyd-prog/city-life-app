@@ -12,13 +12,15 @@ import java.net.URLDecoder
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Log
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Serves the decrypted game files from the app's private storage to the WebView
  * over 127.0.0.1. A plain file:// page cannot use fetch(), so the game is served
  * over http on the loopback interface instead.
  */
-internal class LocalServer(private val root: File) {
+internal class LocalServer(private val root: File, private val remoteBase: String = "", private val remotePathOf: (String) -> String = { it }) {
 
     private var serverSocket: ServerSocket? = null
     private val pool = Executors.newFixedThreadPool(10)
@@ -79,8 +81,27 @@ internal class LocalServer(private val root: File) {
             var path = target.substringBefore('?').substringBefore('#')
             path = URLDecoder.decode(path, "UTF-8")
             if (path == "/" || path.isEmpty()) path = "/index.html"
-            val file = File(root, path.trimStart('/'))
-            if (!isInsideRoot(file) || !file.isFile) {
+            var file = File(root, path.trimStart('/'))
+            if (!isInsideRoot(file)) {
+                writeStatus(out, 404, "Not Found")
+                return
+            }
+            if (!file.isFile && remoteBase.isNotEmpty()) {
+                // Safety net: a file missing from the local copy is pulled from
+                // the site once and cached, so the game never stalls on it.
+                val rel = path.trimStart('/')
+                val bytes = httpGet(remoteBase + remotePathOf(rel))
+                if (bytes != null && bytes.isNotEmpty()) {
+                    try {
+                        file.parentFile?.mkdirs()
+                        file.writeBytes(bytes)
+                        Log.i("KORNISH", "fetched missing $rel from server (" + bytes.size + " bytes)")
+                    } catch (t: Throwable) {
+                        Log.w("KORNISH", "cache write failed for $rel: " + t.message)
+                    }
+                }
+            }
+            if (!file.isFile) {
                 Log.w("KORNISH", "404 $path")
                 writeStatus(out, 404, "Not Found")
                 return
@@ -124,6 +145,7 @@ internal class LocalServer(private val root: File) {
             header.append("Access-Control-Allow-Origin: *\r\n")
             header.append("Connection: close\r\n\r\n")
             out.write(header.toString().toByteArray())
+            Log.i("KORNISH", "serve $path $length bytes")
             if (method == "GET") {
                 FileInputStream(file).use { fis ->
                     var skipped = 0L
@@ -209,6 +231,24 @@ internal class LocalServer(private val root: File) {
             n.endsWith(".ogg") -> "audio/ogg"
             n.endsWith(".mp4") -> "video/mp4"
             else -> "application/octet-stream"
+        }
+    }
+
+    private fun httpGet(url: String): ByteArray? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 20000
+            conn.readTimeout = 120000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("User-Agent", UA)
+            conn.setRequestProperty("Accept", "*/*")
+            conn.inputStream.use { it.readBytes() }
+        } catch (t: Throwable) {
+            Log.w("KORNISH", "remote fetch failed for $url: " + t.message)
+            null
+        } finally {
+            try { conn?.disconnect() } catch (t: Throwable) { }
         }
     }
 

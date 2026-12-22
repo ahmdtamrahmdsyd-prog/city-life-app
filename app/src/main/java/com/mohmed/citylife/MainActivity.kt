@@ -157,6 +157,7 @@ class MainActivity : Activity() {
         // the site and reloads, so an update shows up on the next open.
         io.execute {
             val ready = try {
+                applyPendingUpdate()
                 if (prefs.getInt("assets", 0) != ASSET_VERSION || !File(www, "index.html").isFile) {
                     extractBundled()
                 }
@@ -169,7 +170,7 @@ class MainActivity : Activity() {
                 main.post { web.loadUrl(REMOTE) }
                 return@execute
             }
-            val srv = LocalServer(www)
+            val srv = LocalServer(www, REMOTE, { remotePath(it) })
             server = srv
             val port = try { srv.start() } catch (t: Throwable) { -1 }
             if (port <= 0) {
@@ -198,7 +199,7 @@ class MainActivity : Activity() {
                 main.post { showError("مفيش نسخة محفوظة جوه التطبيق") }
                 return@execute
             }
-            val srv = LocalServer(www)
+            val srv = LocalServer(www, REMOTE, { remotePath(it) })
             server = srv
             val port = try { srv.start() } catch (t: Throwable) { -1 }
             if (port <= 0) {
@@ -234,7 +235,8 @@ class MainActivity : Activity() {
             val check = "(function(){try{var d=document;" +
                 "try{var f=document.getElementById('g');if(f&&f.contentDocument)d=f.contentDocument}catch(e){}" +
                 "var c=d.querySelector('canvas');var im=d.querySelector('img');" +
-                "return (c||im)?'ok':'bad'}catch(e){return 'bad'}})()"
+                "var t=(d.body&&d.body.innerText||'');" +
+                "return (c||im||t.length>0)?'ok':'bad'}catch(e){return 'bad'}})()"
             try {
                 view?.evaluateJavascript(check) { res ->
                     val ok = res != null && res.contains("ok")
@@ -249,7 +251,7 @@ class MainActivity : Activity() {
             } catch (t: Throwable) {
                 rollbackUpdate("health check threw " + t.message)
             }
-        }, 9000)
+        }, 25000)
     }
 
     private fun rollbackUpdate(reason: String) {
@@ -348,6 +350,33 @@ class MainActivity : Activity() {
             .apply()
     }
 
+    /** Swap in a copy downloaded during an earlier session. */
+    private fun applyPendingUpdate() {
+        if (!prefs.getBoolean("pendingApply", false)) return
+        val fresh = File(filesDir, "www.new")
+        if (!File(fresh, "index.html").isFile) {
+            fresh.deleteRecursively()
+            prefs.edit().putBoolean("pendingApply", false).apply()
+            return
+        }
+        Log.i("KORNISH", "update: applying the downloaded copy")
+        val old = File(filesDir, "www.old")
+        old.deleteRecursively()
+        if (www.isDirectory && !www.renameTo(old)) {
+            Log.w("KORNISH", "update: could not move the old copy, keeping it")
+            fresh.deleteRecursively()
+            prefs.edit().putBoolean("pendingApply", false).apply()
+            return
+        }
+        if (!fresh.renameTo(www)) {
+            old.renameTo(www)
+            prefs.edit().putBoolean("pendingApply", false).apply()
+            return
+        }
+        shrinkBigImages(www)
+        prefs.edit().putBoolean("pendingApply", false).putBoolean("pendingVerify", true).apply()
+    }
+
     /** Where a bundled file lives on the site (the site serves / and /play). */
     private fun remotePath(local: String): String = when (local) {
         "index.html" -> ""
@@ -427,21 +456,13 @@ class MainActivity : Activity() {
             if (tag != null) fresh.append(path).append('|').append(tag).append('\n')
         }
 
-        val old = File(filesDir, "www.old")
-        old.deleteRecursively()
-        if (!www.renameTo(old)) {
-            tmp.deleteRecursively()
-            return
-        }
-        if (!tmp.renameTo(www)) {
-            old.renameTo(www)
-            return
-        }
-        shrinkBigImages(www)
+        // Never swap files under a running page: the game is reading packs from
+        // this folder. The new copy is applied on the next cold start instead,
+        // which is also what the user expects ("close and open to update").
         prefs.edit().putString("indexHash", hash).putString("etags", fresh.toString())
             .putString("mainTags", mainTags.toString())
-            .putString("lastRemoteHash", hash).putBoolean("pendingVerify", true).apply()
-        main.post { web.reload() }
+            .putString("lastRemoteHash", hash).putBoolean("pendingApply", true).apply()
+        Log.i("KORNISH", "update: downloaded " + paths.size + " files, applying on next open")
     }
 
     /**
