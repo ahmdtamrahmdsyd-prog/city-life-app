@@ -93,7 +93,7 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
                 }
             }
             if (path == "/" || path.isEmpty()) path = "/index.html"
-            var file = File(root, path.trimStart('/') + cacheTag)
+            var file = File(root, path.trimStart('/'))
             if (!isInsideRoot(file)) {
                 writeStatus(out, 404, "Not Found")
                 return
