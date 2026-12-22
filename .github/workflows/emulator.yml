@@ -36,6 +36,7 @@ jobs:
             adb shell df /data > storage.txt || true
             adb install -r app/build/outputs/apk/release/app-release.apk
             adb logcat -c
+            adb shell wm density 320 || true
             adb shell am start -n com.mohmed.citylife/.MainActivity --ez autoplay true
             sleep 120
             adb exec-out screencap -p > shot-1-first.png
@@ -43,6 +44,7 @@ jobs:
             adb exec-out screencap -p > shot-2-play.png
             adb shell am force-stop com.mohmed.citylife
             sleep 3
+            adb shell wm density 320 || true
             adb shell am start -n com.mohmed.citylife/.MainActivity --ez autoplay true
             sleep 90
             adb exec-out screencap -p > shot-3-reopen.png

@@ -647,7 +647,7 @@ class MainActivity : Activity() {
             "function frame(){try{var f=document.getElementById('g');return f&&f.contentDocument?f.contentDocument:null}catch(e){return null}}" +
             "var t=setInterval(function(){step++;var d=frame()||document;" +
             "if(step===3){var bs=d.querySelectorAll('button,[role=button],div');var hit=null;" +
-            "for(var i=0;i<bs.length;i++){var tx=(bs[i].innerText||'').trim();if(/^PLAY$/i.test(tx)||/^العب/.test(tx)){hit=bs[i];break}}" +
+            "for(var i=0;i<bs.length;i++){var tx=(bs[i].innerText||'').trim();var rc=bs[i].getBoundingClientRect();if(rc.width>10&&rc.height>10&&(/^PLAY$/i.test(tx)||/^العب/.test(tx))){hit=bs[i];break}}" +
             "if(hit){try{var r=hit.getBoundingClientRect();var px=r.left+r.width/2,py=r.top+r.height/2;" +
             "['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(tp){var ev;" +
             "if(tp.indexOf('pointer')===0){ev=new PointerEvent(tp,{bubbles:true,cancelable:true,clientX:px,clientY:py,pointerId:9,isPrimary:true,pointerType:'touch'})}" +
