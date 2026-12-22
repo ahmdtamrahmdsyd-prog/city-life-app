@@ -37,6 +37,8 @@ import javax.crypto.spec.SecretKeySpec
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
+    private var lastRemoteError = ""
+    private var lastHttpError: String? = null
     private lateinit var www: File
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -171,7 +173,7 @@ class MainActivity : Activity() {
                 main.post { web.loadUrl(REMOTE) }
                 return@execute
             }
-            val srv = LocalServer(www, REMOTE, { remotePath(it) })
+            val srv = LocalServer(www, orderedSources(), { remotePath(it) })
             server = srv
             val port = try { srv.start() } catch (t: Throwable) { -1 }
             if (port <= 0) {
@@ -200,7 +202,7 @@ class MainActivity : Activity() {
                 main.post { showError("مفيش نسخة محفوظة جوه التطبيق") }
                 return@execute
             }
-            val srv = LocalServer(www, REMOTE, { remotePath(it) })
+            val srv = LocalServer(www, orderedSources(), { remotePath(it) })
             server = srv
             val port = try { srv.start() } catch (t: Throwable) { -1 }
             if (port <= 0) {
@@ -290,6 +292,7 @@ class MainActivity : Activity() {
         main.post {
             errorView?.apply {
                 text = "التطبيق مش قادر يشغّل اللعبة\n\n" +
+                    (if (lastRemoteError.isNotEmpty()) "آخر محاولة: " + lastRemoteError + "\n\n" else "") +
                     "إصدار WebView: " + webViewVersionText() + "\n" +
                     "التفاصيل: " + detail + "\n\n" +
                     "حدّث «Android System WebView» من Google Play وجرّب تاني."
@@ -422,7 +425,7 @@ class MainActivity : Activity() {
 
     private fun checkUpdates() {
         lastCheck = System.currentTimeMillis()
-        val remoteIndex = httpGet(URL(REMOTE + "index.html"), 20000) ?: return
+        val remoteIndex = remoteGet("index.html", 20000) ?: return
         val hash = sha256(remoteIndex)
 
         val paths = LinkedHashSet<String>()
@@ -445,7 +448,7 @@ class MainActivity : Activity() {
         // that carry the game are also compared by their server tags.
         val mainTags = StringBuilder()
         for (name in arrayOf("index.html", "play.html", "game.js")) {
-            val tag = httpEtag(URL(REMOTE + remotePath(name))) ?: ""
+            val tag = remoteEtag(remotePath(name)) ?: ""
             mainTags.append(name).append('|').append(tag).append('\n')
         }
         val tagsSame = mainTags.toString() == prefs.getString("mainTags", "")
@@ -456,7 +459,7 @@ class MainActivity : Activity() {
             if (etags.isEmpty()) {
                 val primed = StringBuilder()
                 for (path in paths) {
-                    val tag = httpEtag(URL(REMOTE + remotePath(path))) ?: continue
+                    val tag = remoteEtag(remotePath(path)) ?: continue
                     primed.append(path).append('|').append(tag).append('\n')
                 }
                 if (primed.isNotEmpty()) prefs.edit().putString("etags", primed.toString()).apply()
@@ -475,11 +478,11 @@ class MainActivity : Activity() {
             val dest = File(tmp, path)
             dest.parentFile?.mkdirs()
             val current = File(www, path)
-            val tag = httpEtag(URL(REMOTE + remotePath(path)))
+            val tag = remoteEtag(remotePath(path))
             if (tag != null && tag == etags[path] && current.isFile) {
                 current.copyTo(dest, overwrite = true)
             } else {
-                val bytes = httpGet(URL(REMOTE + remotePath(path)), 60000)
+                val bytes = remoteGet(remotePath(path), 60000)
                 if (bytes == null) {
                     tmp.deleteRecursively()
                     return
@@ -580,6 +583,42 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Try every mirror in turn; remember the one that answered. */
+    private fun remoteGet(path: String, timeout: Int): ByteArray? {
+        val order = orderedSources()
+        for (base in order) {
+            val url = base + path
+            val bytes = httpGet(URL(url), timeout)
+            if (bytes != null && bytes.isNotEmpty()) {
+                if (prefs.getString("goodSource", "") != base) {
+                    prefs.edit().putString("goodSource", base).apply()
+                    Log.i("KORNISH", "source switched to " + base)
+                }
+                return bytes
+            }
+            Log.w("KORNISH", "source failed: " + url)
+            lastRemoteError = url + " | " + (lastHttpError ?: "no response")
+        }
+        return null
+    }
+
+    private fun orderedSources(): List<String> {
+        val good = prefs.getString("goodSource", "") ?: ""
+        val list = ArrayList<String>()
+        if (good.isNotEmpty() && SOURCES.contains(good)) list.add(good)
+        for (s0 in SOURCES) if (!list.contains(s0)) list.add(s0)
+        return list
+    }
+
+    private fun remoteEtag(path: String): String? {
+        for (base in orderedSources()) {
+            val tag = httpEtag(URL(base + path))
+            if (tag != null) return tag
+        }
+        return null
+    }
+
+
     private fun httpGet(url: URL, timeout: Int): ByteArray? {
         var conn: HttpURLConnection? = null
         return try {
@@ -589,10 +628,15 @@ class MainActivity : Activity() {
             conn.instanceFollowRedirects = true
             headers(conn)
             conn.setRequestProperty("Cache-Control", "no-cache")
-            if (conn.responseCode != 200) return null
+            val code = conn.responseCode
+            if (code != 200) {
+                lastHttpError = "HTTP " + code
+                return null
+            }
             rememberSession(conn)
             conn.inputStream.use { it.readBytes() }
         } catch (t: Throwable) {
+            lastHttpError = (t.javaClass.simpleName + ": " + t.message)
             null
         } finally {
             try { conn?.disconnect() } catch (t: Throwable) { }
@@ -665,6 +709,13 @@ class MainActivity : Activity() {
 
     companion object {
         const val REMOTE = "https://yalla-miami.mido-tamer.workers.dev/"
+        // The workers.dev domain is blocked by some Egyptian carriers, so every
+        // request walks this list and the first source that answers is kept.
+        val SOURCES = arrayOf(
+            "https://yalla-miami.mido-tamer.workers.dev/",
+            "https://raw.githubusercontent.com/ahmdtamrahmdsyd-prog/city-life-mirror/main/",
+            "https://cdn.jsdelivr.net/gh/ahmdtamrahmdsyd-prog/city-life-mirror@main/"
+        )
         const val ASSET_VERSION = 1
         const val DIAGNOSTICS_JS = "(function(){try{" +
             "var d=function(o,k,v){try{Object.defineProperty(o,k,{value:v,writable:true,configurable:true})}catch(e){o[k]=v}};" +

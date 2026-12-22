@@ -20,7 +20,7 @@ import java.net.URL
  * over 127.0.0.1. A plain file:// page cannot use fetch(), so the game is served
  * over http on the loopback interface instead.
  */
-internal class LocalServer(private val root: File, private val remoteBase: String = "", private val remotePathOf: (String) -> String = { it }) {
+internal class LocalServer(private val root: File, private val remoteBases: List<String> = emptyList(), private val remotePathOf: (String) -> String = { it }) {
 
     private var serverSocket: ServerSocket? = null
     private val pool = Executors.newFixedThreadPool(10)
@@ -98,10 +98,10 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
                 writeStatus(out, 404, "Not Found")
                 return
             }
-            if (!file.isFile && remoteBase.isNotEmpty()) {
+            if (!file.isFile && remoteBases.isNotEmpty()) {
                 val rel = path.trimStart('/')
                 file.parentFile?.mkdirs()
-                fetchChunked(remoteBase + remotePathOf(rel), file)
+                fetchChunked(remoteBases, remotePathOf(rel), file)
             }
             if (!file.isFile) {
                 Log.w("KORNISH", "404 $path")
@@ -259,13 +259,14 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
      * on disk. A dropped connection only costs the chunk that was in flight, so a
      * weak link finishes the file instead of starting over.
      */
-    private fun fetchChunked(url: String, dest: File): Boolean {
+    private fun fetchChunked(bases: List<String>, path: String, dest: File): Boolean {
         val part = File(dest.path + ".part")
         if (dest.isFile && dest.length() > 0) return true
         var attempt = 0
         while (attempt < 40) {
             var have = if (part.isFile) part.length() else 0L
             var conn: HttpURLConnection? = null
+            val url = bases[attempt % bases.size] + path
             try {
                 conn = URL(url).openConnection() as HttpURLConnection
                 conn.connectTimeout = 15000
@@ -315,7 +316,7 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
                 throw java.io.IOException("short read " + have + "/" + total)
             } catch (t: Throwable) {
                 attempt++
-                Log.w("KORNISH", "pack " + dest.name + " attempt " + attempt + " failed at " + (if (part.isFile) part.length() else 0) + ": " + t.message)
+                Log.w("KORNISH", "pack " + dest.name + " attempt " + attempt + " failed at " + (if (part.isFile) part.length() else 0) + " via " + url + ": " + t.message)
                 try { conn?.disconnect() } catch (e: Throwable) { }
                 try { Thread.sleep(minOf(8000L, 300L * attempt)) } catch (e: InterruptedException) { return false }
             }
