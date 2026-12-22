@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -42,6 +43,30 @@ class MainActivity : Activity() {
         Log.i("CITYLIFE", "open " + SITE + " online=" + online() + " cache=" + s.cacheMode)
 
         web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val u = request?.url?.toString() ?: return null
+                // Old WebViews miss a few built-ins the game uses; the game page is
+                // served with a polyfill prepended so it runs there too.
+                if (!(u.endsWith("/play") || u.contains("/play?"))) return null
+                return try {
+                    val conn = URL(u).openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 30000
+                    conn.setRequestProperty("User-Agent", web.settings.userAgentString)
+                    if (conn.responseCode != 200) return null
+                    val html = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+                    val at = html.indexOf("<head", ignoreCase = true).let { i ->
+                        if (i >= 0) html.indexOf('>', i) + 1 else 0
+                    }
+                    val out = html.substring(0, at) + "<script>" + polyfill() + "</script>" + html.substring(at)
+                    Log.i("CITYLIFE", "play page served with polyfill (" + out.length + " bytes)")
+                    WebResourceResponse("text/html", "utf-8", 200, "OK",
+                        mapOf("Cache-Control" to "no-cache"), out.byteInputStream(Charsets.UTF_8))
+                } catch (t: Throwable) {
+                    Log.w("CITYLIFE", "polyfill inject failed: " + t.message)
+                    null
+                }
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 Log.i("CITYLIFE", "page finished: " + url)
                 hideBars()
@@ -60,6 +85,19 @@ class MainActivity : Activity() {
         setContentView(web)
         hideBars()
         web.loadUrl(SITE)
+    }
+
+    private var polyCache: String? = null
+
+    private fun polyfill(): String {
+        polyCache?.let { return it }
+        val t = try {
+            assets.open("polyfill.js").bufferedReader().use { it.readText() }
+        } catch (e: Throwable) {
+            ""
+        }
+        polyCache = t
+        return t
     }
 
     private fun online(): Boolean {
