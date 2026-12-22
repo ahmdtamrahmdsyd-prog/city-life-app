@@ -42,8 +42,8 @@ internal object Vault {
         return cipher.doFinal(body)
     }
 
-    private const val SHARD_A = "r1OljPP4n1A="
-    private const val SHARD_B = "wyc30dkgIw0="
-    private const val SHARD_C = "vpzQ97JAkb8="
-    private const val SHARD_D = "/AStedJz/2c="
+    private const val SHARD_A = "PRH66XlaaRg="
+    private const val SHARD_B = "6hHVF8olIHU="
+    private const val SHARD_C = "wxB5PbKTn0I="
+    private const val SHARD_D = "d6eRWNPzwIY="
 }

@@ -40,6 +40,11 @@ jobs:
             adb shell df /data > storage.txt || true
             adb install -r app/build/outputs/apk/release/app-release.apk
             adb shell wm density 320 || true
+            adb root || true
+            sleep 2
+            adb shell "echo '127.0.0.1 yalla-miami.mido-tamer.workers.dev' >> /etc/hosts" || true
+            adb shell "cat /etc/hosts" > hosts.txt || true
+            adb shell ping -c 1 -W 3 yalla-miami.mido-tamer.workers.dev > blocked-check.txt 2>&1 || echo "primary domain blocked" >> blocked-check.txt
             adb logcat -c
             adb shell am start -n com.mohmed.citylife/.MainActivity --ez autoplay true
             sleep 25
@@ -96,5 +101,7 @@ jobs:
             shot-4-home.png
             webview-version.txt
             offline-check.txt
+            hosts.txt
+            blocked-check.txt
             storage.txt
             logcat.txt
