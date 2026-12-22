@@ -162,7 +162,6 @@ class MainActivity : Activity() {
                 if (prefs.getInt("assets", 0) != ASSET_VERSION || !File(www, "index.html").isFile) {
                     extractBundled()
                 }
-                dropStalePacks()
                 true
             } catch (t: Throwable) {
                 Log.w("KORNISH", "bundled copy failed: " + t.message)

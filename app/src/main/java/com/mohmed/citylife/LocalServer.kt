@@ -80,8 +80,20 @@ internal class LocalServer(private val root: File, private val remoteBase: Strin
             }
             var path = target.substringBefore('?').substringBefore('#')
             path = URLDecoder.decode(path, "UTF-8")
+            // A pack URL carries the game's build tag (?v=N). Key the cache on it
+            // so a new pack version is fetched once and an old one is not reused.
+            val query = target.substringAfter('?', "")
+            var cacheTag = ""
+            if (query.isNotEmpty()) {
+                for (kv in query.split('&')) {
+                    if (kv.startsWith("v=")) {
+                        val v = kv.substring(2).filter { it.isLetterOrDigit() || it == '.' || it == '-' }
+                        if (v.isNotEmpty()) cacheTag = "@v" + v
+                    }
+                }
+            }
             if (path == "/" || path.isEmpty()) path = "/index.html"
-            var file = File(root, path.trimStart('/'))
+            var file = File(root, path.trimStart('/') + cacheTag)
             if (!isInsideRoot(file)) {
                 writeStatus(out, 404, "Not Found")
                 return
