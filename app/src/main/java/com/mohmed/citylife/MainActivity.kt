@@ -48,7 +48,7 @@ class MainActivity : Activity() {
                 val u = request?.url?.toString() ?: return null
                 // Old WebViews miss a few built-ins the game uses; the game page is
                 // served with a polyfill prepended so it runs there too.
-                if (!(u.endsWith("/play") || u.contains("/play?"))) return null
+                if (!u.contains("/play")) return null
                 return try {
                     val conn = URL(u).openConnection() as java.net.HttpURLConnection
                     conn.connectTimeout = 15000
@@ -75,6 +75,12 @@ class MainActivity : Activity() {
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 Log.w("CITYLIFE", "load error " + error?.errorCode + " " + error?.description + " for " + request?.url)
+                if (request?.isForMainFrame == true && !triedCache) {
+                    triedCache = true
+                    web.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                    Log.i("CITYLIFE", "retrying from the WebView cache")
+                    web.loadUrl(SITE)
+                }
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -89,6 +95,7 @@ class MainActivity : Activity() {
     }
 
     private var polyCache: String? = null
+    private var triedCache = false
 
     private fun polyfill(): String {
         polyCache?.let { return it }
